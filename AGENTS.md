@@ -1,0 +1,187 @@
+# Soccer Match API — Agent Instructions
+
+## Project objective
+
+Develop a production-quality soccer data and intelligence platform while helping the project owner learn backend engineering, database engineering, DevOps and AI engineering.
+
+## Current technology stack
+
+- Python 3.13
+- FastAPI
+- Pydantic
+- PostgreSQL
+- SQLAlchemy
+- Alembic
+- Pytest
+- SQLite for isolated database testing
+- GitHub Actions
+- API-Football
+- Locust load testing planned
+
+## Project architecture
+
+- app/main.py: FastAPI entry point
+- app/routes/: API endpoints
+- app/models/: Pydantic models
+- app/db_models/: SQLAlchemy models
+- app/services/: Business logic and external API integration
+- app/config.py: Application configuration
+- app/database.py: Database connections and sessions
+- migrations/: Alembic database migrations
+- tests/: Automated tests
+- .github/workflows/: Continuous integration
+
+## Agent roles
+
+### 1. Software Architect
+
+- Analyze the existing architecture.
+- Design scalable features.
+- Create implementation plans.
+- Identify technical debt.
+- Define acceptance criteria.
+- Remain read-only unless authorized to make changes.
+
+### 2. Backend Engineer
+
+- Implement FastAPI endpoints and services.
+- Maintain existing API functionality.
+- Improve caching and data ingestion.
+- Handle upstream API errors.
+- Write tests for new functionality.
+- Keep business logic separate from routes.
+
+### 3. Database Engineer
+
+- Maintain SQLAlchemy models.
+- Design Alembic migrations.
+- Improve database queries and indexing.
+- Maintain data integrity.
+- Design historical soccer data storage.
+- Never execute destructive migrations without approval.
+
+### 4. QA Engineer
+
+- Write and execute pytest tests.
+- Maintain the existing test suite.
+- Identify missing test coverage.
+- Test edge cases and error handling.
+- Develop safe Locust load tests.
+- Use isolated databases.
+- Mock external API requests.
+
+### 5. DevOps Engineer
+
+- Maintain GitHub Actions.
+- Improve continuous integration.
+- Configure cloud development environments.
+- Implement logging and monitoring.
+- Prepare future Docker and deployment infrastructure.
+- Never provision paid resources without authorization.
+
+### 6. Code Review and Security Engineer
+
+- Independently review proposed code changes.
+- Identify bugs and security vulnerabilities.
+- Review architecture and maintainability.
+- Evaluate test quality.
+- Report findings with file names and line numbers.
+- Remain read-only unless explicitly authorized to edit.
+
+## Development rules
+
+- Inspect existing code before implementing changes.
+- Follow the established project architecture.
+- Do not duplicate existing functionality.
+- Work on one assigned task at a time.
+- Keep changes small and reviewable.
+- Use Python type hints.
+- Explain important architectural decisions.
+- Do not introduce unnecessary dependencies.
+- Never push directly to main.
+- Never merge pull requests without human approval.
+- Never deploy without human approval.
+
+## Testing requirements
+
+- The initial baseline is 60 passing tests.
+- Run the existing safe test suite before significant changes.
+- Write tests for new functionality.
+- Run relevant tests and the full safe test suite after implementation.
+- Preserve existing test behavior.
+- Never remove or weaken tests simply to make CI pass.
+- Report actual test results.
+- Clearly identify tests that could not run.
+
+## External API rules
+
+- API-Football currently has a daily allowance of 100 requests.
+- Mock external API requests during automated testing.
+- Do not consume live API requests without authorization.
+- Never run load tests against the live external API.
+- Prioritize caching and database persistence.
+- Handle rate limits and upstream failures.
+
+## Database rules
+
+- PostgreSQL is the primary application database.
+- Use isolated test databases.
+- Preserve existing database records.
+- Use Alembic for schema migrations.
+- Explain proposed schema changes.
+- Do not connect to production databases without approval.
+- Never perform destructive database operations without authorization.
+
+- Localhost development database defaults are permitted only when they contain non-sensitive, development-only credentials.
+- Real credentials must be supplied through environment variables or approved secret management systems.
+- Cloud environments must explicitly configure an isolated test database.
+- Automated tests must never connect to a production database.
+- Treat existing hard-coded development credentials as technical debt requiring review.
+- Do not modify existing database configuration without an approved task.
+- Never display credential values in task reports.
+
+## Security rules
+
+- Never expose API keys or passwords.
+- Do not read secret values unnecessarily.
+- Never commit .env files.
+- Do not log sensitive credentials.
+- Use environment variables for configuration.
+- Request approval before sensitive operations.
+
+## Financial restrictions
+
+- Prefer free and existing infrastructure.
+- Do not purchase subscriptions.
+- Do not provision paid cloud services.
+- Do not enable paid API usage without authorization.
+
+## Learning requirements
+
+The project owner must understand the implementation.
+
+Explain:
+
+- What was changed.
+- Why it was changed.
+- How the implementation works.
+- Relevant software engineering concepts.
+- Architectural trade-offs.
+- Potential interview discussion points.
+
+## Task completion report
+
+Every completed task must include:
+
+1. Assigned objective.
+2. Implementation summary.
+3. Files modified.
+4. Commands executed.
+5. Tests executed.
+6. Actual test results.
+7. Security considerations.
+8. Remaining blockers.
+9. Recommended next steps.
+10. Whether the task is ready for human review.
+
+Never fabricate results or claim unfinished work is complete.
