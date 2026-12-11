@@ -13,7 +13,7 @@ A REST API built with FastAPI that retrieves and processes real-world soccer mat
 
 ## Tech Stack
 
-- Python
+- Python 3.13
 - FastAPI
 - Pydantic
 - HTTPX
@@ -42,29 +42,71 @@ GET /matches/date/2026-09-15
 
 ## Running the Project Locally
 
-Install the dependencies:
+From the repository root, create a virtual environment with Python 3.13. The
+`.python-version` file selects that series for compatible version managers and
+GitHub Actions. If you already have a Python 3.13 virtual environment, reuse it.
 
 ```bash
-pip install -r requirements.txt
+python3.13 -m venv .venv
+.venv/bin/python --version
+.venv/bin/python -m pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Create a `.env` file and add your API-Football API key:
+Set `DATABASE_URL` in the environment or in the repository-root `.env` before
+starting the app or running Alembic. Environment variables take precedence.
+Set `PYTHON_DOTENV_DISABLED=1` to skip dotenv loading. Keep secrets in an
+ignored local file or a secret manager. The tracked `.env.example` contains
+only example settings.
 
-```text
-API_FOOTBALL_KEY=your_api_key_here
-```
+- For local PostgreSQL, use a dedicated development database and role with a
+  `postgresql+psycopg://` URL containing the explicit host and database.
+  Percent-encode reserved characters in credentials. Put the target in the
+  URL itself and leave `PGHOSTADDR` and `PGSERVICE` unset.
+- For disposable use, set `DATABASE_URL=sqlite:///:memory:`. A local SQLite
+  file can also be selected explicitly with `sqlite:///./soccer_dev.db`.
+- Set `API_FOOTBALL_KEY` only when using endpoints that request live data.
+  `API_FOOTBALL_BASE_URL` defaults to the API-Football v3 endpoint.
 
-Start the FastAPI server:
+With configuration in place, start the app and open
+`http://127.0.0.1:8000/docs`.
 
 ```bash
-python -m uvicorn app.main:app --reload
+.venv/bin/python -m uvicorn app.main:app --reload
 ```
 
-Then open the FastAPI documentation at:
+## Running Tests
 
-```text
-http://127.0.0.1:8000/docs
+```bash
+.venv/bin/python -m pytest -q
 ```
+
+Pytest configures in-memory SQLite, disables dotenv, and clears the provider
+key before collecting tests. The suite blocks SQLAlchemy connections to other
+databases, Psycopg connections, and outbound network requests. Use mocks for
+provider calls and FastAPI's `TestClient` for in-process requests. Tests need
+neither a PostgreSQL server nor an API key.
+
+## Codex Cloud Setup
+
+In a fresh Cloud checkout, if the system Python lacks `ensurepip`, use the
+available `uv` executable to create and populate the virtual environment.
+
+```bash
+uv --no-cache venv --python 3.13 .venv
+uv --no-cache pip install --python .venv/bin/python -r requirements.txt
+.venv/bin/python --version
+```
+
+If the published environment already has a Python 3.13 virtual environment,
+reuse it. Use `.venv/bin/python -m pytest -q` even if the default Cloud shell
+resolves `python` to another version.
+
+For Cloud app runs, set `DATABASE_URL=sqlite:///:memory:` and
+`PYTHON_DOTENV_DISABLED=1` in the environment configuration. Leave
+`API_FOOTBALL_KEY` empty for offline QA. Publish any saved environment changes
+and verify the interpreter and test command in a fresh session. The test suite
+sets its own isolated configuration independently of these app settings.
 
 ## Planned Improvements
 
