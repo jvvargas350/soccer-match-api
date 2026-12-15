@@ -67,3 +67,11 @@ def test_testclient_can_run_with_network_guard() -> None:
         response = client.get("/health")
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
+
+
+def test_httpx_mock_transport_works_with_network_guards() -> None:
+    import httpx
+
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"mocked": True}))
+    with httpx.Client(transport=transport) as client:
+        assert client.get("https://example.invalid").json() == {"mocked": True}

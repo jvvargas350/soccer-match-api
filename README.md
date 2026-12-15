@@ -59,14 +59,37 @@ Set `PYTHON_DOTENV_DISABLED=1` to skip dotenv loading. Keep secrets in an
 ignored local file or a secret manager. The tracked `.env.example` contains
 only example settings.
 
-- For local PostgreSQL, use a dedicated development database and role with a
-  `postgresql+psycopg://` URL containing the explicit host and database.
-  Percent-encode reserved characters in credentials. Put the target in the
-  URL itself and leave `PGHOSTADDR` and `PGSERVICE` unset.
+If you previously relied on the implicit localhost defaults, copy the template
+to `.env` and set `DATABASE_URL` for your existing development role and database.
+Use a dedicated local development database. This change does not create a role,
+database, or tables.
+
 - For disposable use, set `DATABASE_URL=sqlite:///:memory:`. A local SQLite
   file can also be selected explicitly with `sqlite:///./soccer_dev.db`.
 - Set `API_FOOTBALL_KEY` only when using endpoints that request live data.
   `API_FOOTBALL_BASE_URL` defaults to the API-Football v3 endpoint.
+
+### PostgreSQL URL and environment settings
+
+Use `postgresql+psycopg://ROLE@HOST:PORT/DATABASE`. A password can be supplied
+as `ROLE:PASSWORD` in the authority or through libpq credentials such as
+`PGPASSFILE`. Percent-encode reserved characters in credentials and database
+names. The role, one TCP host, and database are required. Omit the port to
+use 5432, or specify it explicitly for a different local port. IPv6 addresses
+use brackets. Unix socket URLs, multiple hosts, and query overrides for target
+or role are unsupported.
+
+Supported query options are `application_name`, `connect_timeout` (whole seconds),
+`sslmode` (a libpq SSL mode), `sslrootcert`, `sslcert`, and `sslkey`. Use a single
+nonempty value for each option. For example, append `?sslmode=verify-full` to
+select the TLS policy explicitly. Unset `PGHOSTADDR`, `PGSERVICE`, and `PGOPTIONS` before running the app or
+Alembic. The first two can redirect the connection. `PGOPTIONS` can change
+the session role. `PGSERVICEFILE` has
+no effect without a service. `PGHOST`, `PGPORT`, `PGDATABASE`, and `PGUSER` cannot
+override the explicit connection parameters. Other libpq environment defaults
+can still supply credentials, TLS and authentication settings, or session
+defaults when no explicit equivalent is supplied. Use a controlled application
+environment and set the required TLS options explicitly.
 
 With configuration in place, start the app and open
 `http://127.0.0.1:8000/docs`.
@@ -81,11 +104,25 @@ With configuration in place, start the app and open
 .venv/bin/python -m pytest -q
 ```
 
-Pytest configures in-memory SQLite, disables dotenv, and clears the provider
-key before collecting tests. The suite blocks SQLAlchemy connections to other
-databases, Psycopg connections, and outbound network requests. Use mocks for
-provider calls and FastAPI's `TestClient` for in-process requests. Tests need
-neither a PostgreSQL server nor an API key.
+Pytest sets in-memory SQLite and clears the provider configuration before
+collection. Its Python guards cover SQLAlchemy, Psycopg's public connection
+APIs, the default HTTPX transports, and common Python socket operations.
+Use HTTPX mock transports and FastAPI's in-process `TestClient`. Native libpq
+entry points, other native extensions, and subprocesses can operate outside
+Python-level guards.
+
+CI builds dependencies before running tests in a non-root Docker container
+with `--network none`, no host mounts, and dropped capabilities. A preflight
+check confirms that the container has only loopback and exercises native
+libpq connection entry points against a reserved test address before pytest
+loads. Run the same boundary locally with Docker.
+
+```bash
+docker build --build-arg "PYTHON_VERSION=$(cat .python-version)" \
+  --file tests/Dockerfile --tag soccer-match-api-tests .
+docker run --rm --network none --cap-drop ALL \
+  --security-opt no-new-privileges soccer-match-api-tests
+```
 
 ## Codex Cloud Setup
 
@@ -99,7 +136,9 @@ uv --no-cache pip install --python .venv/bin/python -r requirements.txt
 ```
 
 If the published environment already has a Python 3.13 virtual environment,
-reuse it. Use `.venv/bin/python -m pytest -q` even if the default Cloud shell
+reuse it. If `.venv/bin/python -m pip` reports `No module named pip`, use the
+`uv pip install --python .venv/bin/python` command above. Use
+`.venv/bin/python -m pytest -q` even if the default Cloud shell
 resolves `python` to another version.
 
 For Cloud app runs, set `DATABASE_URL=sqlite:///:memory:` and

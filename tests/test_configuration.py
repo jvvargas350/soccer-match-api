@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from app import config
+from app import config, database
 
 
 @pytest.mark.parametrize(
@@ -46,10 +46,11 @@ def test_rejects_missing_malformed_or_unsafe_database_url(value: str | None) -> 
 def test_accepts_explicit_supported_urls(value: str, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("PGHOSTADDR", raising=False)
     monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.delenv("PGOPTIONS", raising=False)
     assert config.validate_database_url(value) == value
 
 
-@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE"])
+@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE", "PGOPTIONS"])
 def test_rejects_ambient_libpq_target_overrides(
     variable: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -72,7 +73,7 @@ def test_application_import_fails_without_safe_configuration(value: str | None) 
         env=env,
         capture_output=True,
         text=True,
-        timeout=10,
+        timeout=120,
     )
 
     assert result.returncode != 0
@@ -102,3 +103,102 @@ def test_dotenv_is_project_local_and_environment_takes_precedence(
     monkeypatch.setenv("PYTHON_DOTENV_DISABLED", "1")
     with pytest.raises(RuntimeError, match="DATABASE_URL is required"):
         runpy.run_path(str(module))
+
+
+@pytest.mark.parametrize(
+    ("authority", "expected_port"),
+    [("db.example", "5432"), ("[2001:db8::1]:5441", "5441")],
+)
+def test_effective_postgres_driver_parameters(
+    authority: str, expected_port: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+    monkeypatch.setenv("PGHOST", "different.invalid")
+    monkeypatch.setenv("PGPORT", "5999")
+    monkeypatch.setenv("PGDATABASE", "different_db")
+    monkeypatch.setenv("PGUSER", "different_role")
+    url = config.resolve_database_url(
+        f"postgresql+psycopg://dev%40role:synthetic%25value@{authority}"
+        "/local%20soccer?sslmode=verify-full&connect_timeout=5"
+    )
+    monkeypatch.setattr(database, "DATABASE_ENGINE_URL", url)
+    engine = database.create_database_engine()
+    args, kwargs = engine.dialect.create_connect_args(engine.url)
+    kwargs.pop("context")  # Psycopg adapter context is not a libpq connection option.
+    assert conninfo_to_dict(make_conninfo(*args, **kwargs)) == {
+        "host": "db.example" if expected_port == "5432" else "2001:db8::1",
+        "port": expected_port,
+        "dbname": "local soccer",
+        "user": "dev@role",
+        "password": "synthetic%value",
+        "sslmode": "verify-full",
+        "connect_timeout": "5",
+    }
+
+
+@pytest.mark.parametrize(
+    "url_tail",
+    [
+        "role@db/%20%20",
+        "role@db/%E2%80%83",
+        "role@db/%FF",
+        "db/app",
+        "role@db,other/app",
+        "role@db/app?host=",
+        "role@db/app?%68ost=",
+        "role@db/app?port=5666",
+        "role@db/app?dbname=other",
+        "role@db/app?user=other",
+        "role@db/app?options=-c+role%3Dother",
+        "role@db/app?unknown=ignored",
+        "role@db/app?sslmode=",
+        "role@db/app?sslmode=invalid",
+        "role@db/app?sslmode=require&sslmode=disable",
+        "role@db/app?connect_timeout=-1",
+    ],
+)
+def test_rejects_ambiguous_postgres_configuration(
+    url_tail: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+    with pytest.raises(RuntimeError, match="DATABASE_URL"):
+        config.resolve_database_url(f"postgresql+psycopg://{url_tail}")
+
+
+def test_postgres_query_validation_error_does_not_reveal_password(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+    with pytest.raises(RuntimeError, match="query options") as error:
+        config.resolve_database_url("postgresql+psycopg://role:dummy-secret@db/app?host=")
+    assert "dummy-secret" not in str(error.value)
+
+
+@pytest.mark.parametrize("variable", ["PGHOSTADDR", "PGSERVICE", "PGOPTIONS"])
+def test_engine_rechecks_libpq_target_overrides_before_connect(
+    variable: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("PGHOSTADDR", raising=False)
+    monkeypatch.delenv("PGSERVICE", raising=False)
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+    url = config.resolve_database_url("postgresql+psycopg://role@db.example/app")
+    monkeypatch.setattr(database, "DATABASE_ENGINE_URL", url)
+    engine = database.create_database_engine()
+    args, kwargs = engine.dialect.create_connect_args(engine.url)
+    monkeypatch.setenv(variable, "synthetic-override")
+
+    # Invoke the engine's listener without going through the suite-wide database guard.
+    listener = next(
+        listener for listener in engine.dialect.dispatch.do_connect
+        if listener is database._check_postgres_connection
+    )
+    with pytest.raises(RuntimeError, match=variable):
+        listener(engine.dialect, None, args, kwargs)

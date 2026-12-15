@@ -48,7 +48,7 @@ def pytest_configure(config: pytest.Config) -> None:
     for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo"):
         patch.setattr(socket, name, block_network)
 
-    # Psycopg uses native networking, outside the Python socket guard.
+    # Block public Psycopg connection APIs. CI isolates native libpq at the OS level.
     patch.setattr(psycopg, "connect", block_postgresql)
     patch.setattr(psycopg.Connection, "connect", classmethod(block_postgresql))
     patch.setattr(psycopg.AsyncConnection, "connect", classmethod(block_postgresql))

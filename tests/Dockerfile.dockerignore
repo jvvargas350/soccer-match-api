@@ -1,0 +1,11 @@
+**
+!requirements.txt
+!pytest.ini
+!app/
+!app/**/*.py
+!tests/
+!tests/**/*.py
+**/.env*
+**/__pycache__/
+**/.pytest_cache/
+**/.git/
