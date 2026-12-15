@@ -2,6 +2,7 @@ import os
 import runpy
 import subprocess
 import sys
+import traceback
 from pathlib import Path
 
 import pytest
@@ -202,3 +203,56 @@ def test_engine_rechecks_libpq_target_overrides_before_connect(
     )
     with pytest.raises(RuntimeError, match=variable):
         listener(engine.dialect, None, args, kwargs)
+
+
+@pytest.mark.parametrize(
+    ("username", "password", "message"),
+    [
+        ("qa%FF", "synthetic-password", "invalid UTF-8"),
+        ("qa%C3", "synthetic-password", "invalid UTF-8"),
+        ("synthetic-role", "qa%FF", "invalid UTF-8"),
+        ("synthetic-role", "qa%C3", "invalid UTF-8"),
+        ("qa%XZ", "synthetic-password", "malformed"),
+        ("synthetic-role", "qa%2", "malformed"),
+    ],
+)
+def test_invalid_postgres_credential_encoding_is_redacted(
+    username: str, password: str, message: str
+) -> None:
+    url = f"postgresql+psycopg://{username}:{password}@db.example:5432/app?sslmode=require"
+    with pytest.raises(RuntimeError, match=message) as error:
+        config.resolve_database_url(url)
+
+    rendered = "".join(traceback.format_exception(error.value))
+    assert username not in rendered
+    assert password not in rendered
+    assert "\ufffd" not in rendered
+
+
+@pytest.mark.parametrize(
+    ("userinfo", "username", "password"),
+    [
+        ("caf%C3%A9:%E5%AF%86%E7%A2%BC", "café", "密碼"),
+        ("qa%EF%BF%BD:pw%EF%BF%BD", "qa\ufffd", "pw\ufffd"),
+        ("role%40team:pw%3A%2F%3F%40%23", "role@team", "pw:/?@#"),
+        ("qa%25FF:pw%25C3", "qa%FF", "pw%C3"),
+    ],
+)
+def test_valid_postgres_credentials_reach_psycopg_unchanged(
+    userinfo: str, username: str, password: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from psycopg.conninfo import conninfo_to_dict, make_conninfo
+
+    for variable in ("PGHOSTADDR", "PGSERVICE", "PGOPTIONS"):
+        monkeypatch.delenv(variable, raising=False)
+
+    resolved = config.resolve_database_url(
+        f"postgresql+psycopg://{userinfo}@db.example:5432/app?sslmode=require"
+    )
+    assert (resolved.username, resolved.password) == (username, password)
+    monkeypatch.setattr(database, "DATABASE_ENGINE_URL", resolved)
+    engine = database.create_database_engine()
+    args, kwargs = engine.dialect.create_connect_args(engine.url)
+    kwargs.pop("context")
+    parameters = conninfo_to_dict(make_conninfo(*args, **kwargs))
+    assert (parameters["user"], parameters["password"]) == (username, password)

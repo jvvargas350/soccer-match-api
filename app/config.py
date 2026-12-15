@@ -67,6 +67,24 @@ def normalize_postgres_url(url: URL, raw_url: str) -> URL:
     return url.set(database=database, port=5432 if url.port is None else url.port)
 
 
+def validate_postgres_credentials(raw_url: str) -> None:
+    # Match SQLAlchemy's userinfo boundaries before its permissive UTF-8 decode.
+    scheme, _, authority = raw_url.partition("://")
+    if scheme != "postgresql+psycopg":
+        return
+
+    credentials = re.match(r"([^:/]*)(?::([^@]*))?@", authority)
+    if credentials is None:
+        return
+
+    try:
+        for credential in credentials.groups():
+            if credential is not None:
+                unquote(credential, errors="strict")
+    except UnicodeDecodeError:
+        raise RuntimeError("DATABASE_URL has invalid UTF-8 in PostgreSQL credentials.") from None
+
+
 def resolve_database_url(value: str | None) -> URL:
     if not value or not value.strip():
         raise RuntimeError("DATABASE_URL is required. See .env.example.")
@@ -74,6 +92,7 @@ def resolve_database_url(value: str | None) -> URL:
     if re.search(r"[\s\x00-\x1f\x7f]|%(?:[01][0-9a-f]|7f)|%(?![0-9a-f]{2})", value, re.I):
         raise RuntimeError("DATABASE_URL is malformed. See .env.example.")
 
+    validate_postgres_credentials(value)
     try:
         url = make_url(value)
     except (ArgumentError, ValueError):
