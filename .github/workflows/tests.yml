@@ -21,3 +21,29 @@ jobs:
         run: |
           docker run --rm --network none --cap-drop ALL \
             --security-opt no-new-privileges soccer-match-api-tests
+
+  windows:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip check
+      - name: Run tests with Python safeguards
+        shell: pwsh
+        env:
+          PYTHON_DOTENV_DISABLED: "1"
+          DATABASE_URL: "sqlite:///:memory:"
+          API_FOOTBALL_BASE_URL: "https://example.invalid"
+          API_FOOTBALL_KEY: ""
+        run: |
+          Remove-Item Env:PG* -ErrorAction SilentlyContinue
+          python -m pytest -v

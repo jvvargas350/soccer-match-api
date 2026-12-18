@@ -1,4 +1,5 @@
 import socket
+import sys
 from typing import NoReturn
 
 import httpx
@@ -41,9 +42,23 @@ def pytest_configure(config: pytest.Config) -> None:
     patch.setattr(httpx.HTTPTransport, "handle_request", block_network)
     patch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", block_async_http)
 
-    # Block outbound operations while leaving socket construction and socketpair
-    # available for asyncio and AnyIO. TestClient uses an in-process transport.
-    for name in ("connect", "connect_ex", "sendto"):
+    # Windows Proactor uses CPython's TCP socketpair for its wakeup pipe.
+    # Only the stdlib helper itself may connect to its loopback listener.
+    # Never unpatch connect process-wide, even briefly (TestClient uses threads).
+    original_connect = socket.socket.connect
+    pair = getattr(socket, "_fallback_socketpair", socket.socketpair)
+
+    def guarded_connect(sock: socket.socket, address: object) -> None:
+        if (
+            sys._getframe(1).f_code is pair.__code__
+            and isinstance(address, tuple)
+            and address[0] in ("127.0.0.1", "::1")
+        ):
+            return original_connect(sock, address)
+        block_network()
+
+    patch.setattr(socket.socket, "connect", guarded_connect)
+    for name in ("connect_ex", "sendto"):
         patch.setattr(socket.socket, name, block_network)
     for name in ("getaddrinfo", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getnameinfo"):
         patch.setattr(socket, name, block_network)
