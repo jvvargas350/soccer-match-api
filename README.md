@@ -111,7 +111,15 @@ Use HTTPX mock transports and FastAPI's in-process `TestClient`. Native libpq
 entry points, other native extensions, and subprocesses can operate outside
 Python-level guards.
 
-CI builds dependencies before running tests in a non-root Docker container
+On Windows PowerShell, run `& .\.venv\Scripts\python.exe -m pytest -q` with
+Python 3.13. Windows CI clears PostgreSQL environment settings and uses
+in-memory SQLite with dotenv disabled and no provider key. Windows asyncio
+uses a private loopback socket pair to wake the Proactor event loop. The
+guard allows only CPython's socket-pair helper to make that connection.
+Direct loopback connections remain blocked. Windows uses Python safeguards
+only. Use the Linux Docker job for OS-level network isolation.
+
+Linux CI builds dependencies before running tests in a non-root Docker container
 with `--network none`, no host mounts, and dropped capabilities. A preflight
 check confirms that the container has only loopback and exercises native
 libpq connection entry points against a reserved test address before pytest
