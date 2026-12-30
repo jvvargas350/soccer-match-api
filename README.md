@@ -98,6 +98,67 @@ With configuration in place, start the app and open
 .venv/bin/python -m uvicorn app.main:app --reload
 ```
 
+## Database Migrations
+
+Schema changes are managed with Alembic. With `DATABASE_URL` configured
+(see above), initialize or upgrade a database with:
+
+```bash
+.venv/bin/python -m alembic upgrade head
+.venv/bin/python -m alembic current
+```
+
+The migration chain is `1793f2b271e7` (initial leagues/teams/matches
+schema) → `7e4e95f8fce2` (`matches.created_at`) → `f3b2945a5feb`
+(match filtering indexes). Upgrades are guarded: re-running
+`upgrade head` is a no-op, and objects that already exist are not
+recreated.
+
+### Adopting an existing database
+
+If a database was created outside Alembic (for example by SQLAlchemy
+`create_all`) and has no `alembic_version` table, back it up first, verify
+its schema matches the models, then either:
+
+- run `alembic upgrade head` — the guarded migrations adopt the existing
+  tables without dropping data and record the head revision. The guards
+  check object names only and do not reconcile schema; the final
+  migration validates the expected tables, columns, indexes, and unique
+  enforcement and fails loudly instead of stamping head if the adopted
+  schema has drifted; or
+- if the schema already matches head exactly, record that state without
+  running DDL: `alembic stamp head`.
+
+If the schema only matches an earlier revision (for example it has no
+`matches.created_at`), stamp that revision instead
+(`alembic stamp 1793f2b271e7`) and then run `alembic upgrade head`.
+
+### Recovery procedures
+
+- **Always back up before migrating** a database you care about
+  (`pg_dump` for PostgreSQL). Migrations preserve existing records, but a
+  backup is the only guaranteed recovery path.
+- If an upgrade fails midway, PostgreSQL rolls back the migration
+  transaction, leaving the database at the previous revision. SQLite DDL
+  is non-transactional, so a failed upgrade can leave partial DDL with
+  the version at the last completed revision. Either way: fix the cause
+  and re-run `alembic upgrade head`; do not edit `alembic_version` by
+  hand.
+- `alembic downgrade` is destructive at every step: downgrading past
+  `7e4e95f8fce2` drops `matches.created_at` and its data, and past
+  `1793f2b271e7` drops the application tables. After adoption, downgrade
+  also drops adopted objects Alembic never created. Only run it against
+  disposable databases, or after a verified backup with explicit
+  approval.
+- Preview the SQL without connecting:
+  `alembic upgrade head --sql`. Offline SQL assumes a fresh database;
+  it is not a preview of what would run against an existing one.
+
+Migration behavior is covered by `tests/test_migrations.py` (isolated
+SQLite plus offline PostgreSQL SQL) and, in CI, by the
+`postgres-migrations` job, which upgrades a disposable PostgreSQL service
+to head via `tests/postgres_migration_check.py`.
+
 ## Running Tests
 
 ```bash
