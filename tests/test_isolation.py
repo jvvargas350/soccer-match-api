@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import os
 import socket
 from pathlib import Path
@@ -75,3 +77,36 @@ def test_httpx_mock_transport_works_with_network_guards() -> None:
     transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"mocked": True}))
     with httpx.Client(transport=transport) as client:
         assert client.get("https://example.invalid").json() == {"mocked": True}
+
+
+def test_event_loop_wakeup() -> None:
+    async def wakeup() -> None:
+        loop = asyncio.get_running_loop()
+        ready = loop.create_future()
+        loop.call_soon_threadsafe(ready.set_result, True)
+        assert await asyncio.wait_for(ready, timeout=5)
+
+    asyncio.run(wakeup())
+
+
+def test_internal_socketpair() -> None:
+    # Exercise the Windows path even on Linux with native socketpair support.
+    with contextlib.ExitStack() as stack:
+        for factory in {socket.socketpair, getattr(socket, "_fallback_socketpair", socket.socketpair)}:
+            reader, writer = factory()
+            stack.enter_context(reader)
+            stack.enter_context(writer)
+            reader.settimeout(5)
+            writer.sendall(b"x")
+            assert reader.recv(1) == b"x"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "192.0.2.1"])
+def test_direct_network_operations_stay_blocked(host: str) -> None:
+    target = (host, 9)
+    with socket.socket() as stream, socket.socket(type=socket.SOCK_DGRAM) as datagram:
+        for operation in (stream.connect, stream.connect_ex):
+            with pytest.raises(AssertionError, match="Network access is disabled"):
+                operation(target)
+        with pytest.raises(AssertionError, match="Network access is disabled"):
+            datagram.sendto(b"x", target)
