@@ -54,15 +54,15 @@ async def make_api_request(endpoint: str, params: dict):
             detail="Unable to connect to soccer data provider"
         )
 
-    data = response.json()
+    try:
+        data = response.json()
+    except ValueError:
+        raise HTTPException(status_code=502, detail="Invalid provider response") from None
 
-    if data.get("errors"):
+    if not isinstance(data, dict) or data.get("errors"):
         raise HTTPException(
             status_code=502,
-            detail={
-                "message": "Soccer data provider returned an API error",
-                "errors": data["errors"]
-            }
+            detail="Soccer data provider returned an API error",
         )
 
     return data

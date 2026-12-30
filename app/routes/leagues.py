@@ -21,27 +21,27 @@ router = APIRouter(
 )
 
 @router.get("/{league_id}", response_model=League)
-async def league_by_id(league_id: int):
+async def league_by_id(league_id: int = Path(gt=0, le=2_147_483_647)):
     return await get_league_by_id(league_id)
 
 @router.get("/{league_id}/standings", response_model=list[Standing])
 async def league_standings(
-    league_id: int = Path(gt=0), 
+    league_id: int = Path(gt=0, le=2_147_483_647),
     season: int = Query(ge=2000, le=2100)
     ):
     return await get_league_standings(league_id, season)
 
 @router.get("/{league_id}/top-scorers", response_model=list[TopScorer])
-async def league_top_scorers(league_id: int = Path(gt=0), season: int = Query(ge=2000, le=2100)):
+async def league_top_scorers(league_id: int = Path(gt=0, le=2_147_483_647), season: int = Query(ge=2000, le=2100)):
     return await get_top_scorers(league_id,season)
 
 @router.get("/{league_id}/teams", response_model=list[Team])
-async def league_teams(league_id: int = Path(gt=0), season: int = Query(ge=2000, le=2100)):
+async def league_teams(league_id: int = Path(gt=0, le=2_147_483_647), season: int = Query(ge=2000, le=2100)):
     return await get_league_teams(league_id,season)
 
 @router.post("/{league_id}/save")
 async def save_league(
-    league_id: int = Path(gt=0),
+    league_id: int = Path(gt=0, le=2_147_483_647),
     db: Session = Depends(get_db)
 ):
     league = await save_league_to_database(

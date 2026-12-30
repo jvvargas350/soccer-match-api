@@ -16,11 +16,11 @@ router = APIRouter(prefix="/saved", tags=["Saved Data"])
 
 @router.get("/matches", response_model=PaginatedSavedMatches)
 def read_saved_matches(
-    league_id: int | None = Query(default=None, gt=0),
-    team_id: int | None = Query(default=None, gt=0),
-    status: str | None = Query(default=None, min_length=1),
+    league_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
+    team_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
+    status: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=20, ge=1, le=100),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(default=0, ge=0, le=100_000),
     sort_by: Literal["kickoff", "created_at"] = Query(default="kickoff"),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
     db: Session = Depends(get_db),
@@ -39,7 +39,7 @@ def read_saved_matches(
 
 @router.get("/matches/{fixture_id}", response_model=SavedMatch)
 def read_saved_match(
-    fixture_id: int = Path(gt=0),
+    fixture_id: int = Path(gt=0, le=2_147_483_647),
     db: Session = Depends(get_db),
 ):
     match = get_saved_match_by_id(db, fixture_id)
