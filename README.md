@@ -118,46 +118,90 @@ recreated.
 
 If a database was created outside Alembic (for example by SQLAlchemy
 `create_all`) and has no `alembic_version` table, back it up first, verify
-its schema matches the models, then either:
+its schema matches the models, and check for duplicate `api_league_id`,
+`api_team_id`, and `api_fixture_id` values in their respective tables.
+Resolve duplicates before adoption or unique index creation will fail.
+Then choose one of these paths.
 
-- run `alembic upgrade head` — the guarded migrations adopt the existing
-  tables without dropping data and record the head revision. The guards
-  check object names only and do not reconcile schema; the final
-  migration validates the expected tables, columns, indexes, and unique
-  enforcement and fails loudly instead of stamping head if the adopted
-  schema has drifted; or
-- if the schema already matches head exactly, record that state without
-  running DDL: `alembic stamp head`.
+- Run `alembic upgrade head` to adopt the tables and preserve their data.
+  The final migration checks column types and nullability, primary and
+  foreign keys, the timestamp default, filtering indexes, and API ID
+  uniqueness. If validation fails, Alembic leaves head unrecorded.
+- If the schema already matches head exactly, use `alembic stamp head`.
+  This skips both DDL and validation.
 
 If the schema only matches an earlier revision (for example it has no
 `matches.created_at`), stamp that revision instead
 (`alembic stamp 1793f2b271e7`) and then run `alembic upgrade head`.
 
+### Audit databases already at head
+
+Alembic skips repaired revisions already recorded in the version table.
+If the database reports `f3b2945a5feb`, running `alembic upgrade head`
+will **not** repeat validation. From the repository root, point
+`DATABASE_URL` at an isolated restored copy and run this read-only audit
+with the project environment active.
+
+```bash
+python - <<'PYTHON'
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from app.database import create_database_engine
+
+scripts = ScriptDirectory.from_config(Config("alembic.ini"))
+revision = scripts.get_revision("f3b2945a5feb")
+with create_database_engine().connect() as connection:
+    revision.module.validate_schema(connection)
+print("Schema validation passed")
+PYTHON
+```
+
+A validation error lists discrepancies. Review them and test a separate
+repair on the copy before applying any approved changes. The audit checks
+the migration's schema requirements and leaves the version unchanged.
+
 ### Recovery procedures
+
+- SQLite rebuilds of `matches` stop if a foreign key references it, a trigger
+  is attached, or `_alembic_tmp_matches` exists. Preserve the database and
+  inspect both tables before deciding how to recover. For custom dependencies,
+  test a separate migration on a restored copy that preserves child rows and
+  recreates triggers. Compare row counts and keys, run `PRAGMA foreign_key_check`,
+  and verify trigger behavior before proceeding. Keep foreign keys enabled.
+
+
+- If the original empty revision `1793f2b271e7` is already recorded, run
+  `alembic upgrade head` online after backing up. The next revision creates
+  missing initial tables and API ID indexes before adding `created_at`.
+  Existing rows are preserved even if only some tables exist. No restamp
+  is needed.
 
 - **Always back up before migrating** a database you care about
   (`pg_dump` for PostgreSQL). Migrations preserve existing records, but a
   backup is the only guaranteed recovery path.
 - If an upgrade fails midway, PostgreSQL rolls back the migration
-  transaction, leaving the database at the previous revision. SQLite DDL
-  is non-transactional, so a failed upgrade can leave partial DDL with
+  transaction, leaving the database at the previous revision. The SQLite `matches` rebuild explicitly starts a transaction if needed.
+  Other SQLite DDL can still leave partial changes with
   the version at the last completed revision. Either way: fix the cause
   and re-run `alembic upgrade head`; do not edit `alembic_version` by
   hand.
 - `alembic downgrade` is destructive at every step: downgrading past
   `7e4e95f8fce2` drops `matches.created_at` and its data, and past
   `1793f2b271e7` drops the application tables. After adoption, downgrade
-  also drops adopted objects Alembic never created. Only run it against
-  disposable databases, or after a verified backup with explicit
-  approval.
+  also drops adopted objects Alembic never created. Reserve downgrade for disposable
+  development databases. Back up first and obtain explicit approval
+  before any destructive migration.
 - Preview the SQL without connecting:
   `alembic upgrade head --sql`. Offline SQL assumes a fresh database;
   it is not a preview of what would run against an existing one.
 
 Migration behavior is covered by `tests/test_migrations.py` (isolated
-SQLite plus offline PostgreSQL SQL) and, in CI, by the
-`postgres-migrations` job, which upgrades a disposable PostgreSQL service
-to head via `tests/postgres_migration_check.py`.
+SQLite plus offline PostgreSQL SQL). The `postgres-migrations` CI job
+is being added. Its standalone check, `tests/postgres_migration_check.py`,
+requires `MIGRATION_CHECK_DISPOSABLE=1` and a disposable PostgreSQL database
+named `migration_check` with permission to create a schema. It inserts related
+rows at the initial revision, checks the upgrade and timestamp backfill,
+then rolls back the test schema and data.
 
 ## Running Tests
 

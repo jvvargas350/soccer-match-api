@@ -21,6 +21,8 @@ from typing import Sequence, Union
 from alembic import context, op
 import sqlalchemy as sa
 
+from migrations.uniqueness import has_full_unique
+
 
 # revision identifiers, used by Alembic.
 revision: str = '1793f2b271e7'
@@ -43,6 +45,8 @@ def _ensure_api_index(table: str, column: str) -> None:
         op.create_index(name, table, [column], unique=True)
         return
     inspector = sa.inspect(op.get_bind())
+    if has_full_unique(inspector, table, column):
+        return
     if name not in {i['name'] for i in inspector.get_indexes(table)}:
         op.create_index(name, table, [column], unique=True)
 

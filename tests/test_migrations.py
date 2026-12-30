@@ -2,7 +2,7 @@
 
 These run against isolated in-memory SQLite under the existing pytest
 guards. PostgreSQL is validated two ways: offline SQL generation for the
-PostgreSQL dialect here, and a real disposable PostgreSQL service in CI
+PostgreSQL dialect here, and a planned disposable PostgreSQL service in CI
 (see tests/postgres_migration_check.py and the postgres-migrations job).
 No test connects to a personal or production database.
 """
@@ -17,6 +17,10 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.schema import CreateTable
+
+import postgres_migration_check
 
 from app.database import Base
 import app.db_models  # noqa: F401  (register models on Base.metadata)
@@ -196,7 +200,7 @@ def test_unique_constraints_are_enforced() -> None:
     with engine.connect() as connection:
         _upgrade(connection)
         _insert_sample_rows(connection)
-        with pytest.raises(Exception):
+        with pytest.raises(IntegrityError, match=r"UNIQUE constraint failed: leagues\.api_league_id"):
             connection.execute(
                 text(
                     "INSERT INTO leagues (id, api_league_id, name,"
@@ -206,6 +210,7 @@ def test_unique_constraints_are_enforced() -> None:
             )
             connection.commit()
         connection.rollback()
+        _assert_head_schema(connection)
 
 
 def test_postgresql_offline_sql_creates_full_schema() -> None:
@@ -258,10 +263,9 @@ def test_drifted_existing_schema_fails_loudly_instead_of_stamping_head() -> None
             text("CREATE TABLE matches (id INTEGER PRIMARY KEY)")
         )
         connection.commit()
-        # Fails loudly (missing column/index or head-schema validation)
-        # rather than stamping head on a drifted schema.
-        with pytest.raises(Exception):
+        with pytest.raises(OperationalError, match="no such column: api_league_id"):
             _upgrade(connection)
+        assert connection.scalar(text("SELECT count(*) FROM alembic_version")) == 0
 
 
 def test_postgresql_offline_downgrade_sql_emits_ddl() -> None:
@@ -293,3 +297,271 @@ def test_postgresql_offline_downgrade_sql_emits_ddl() -> None:
         "DROP TABLE leagues",
     ):
         assert fragment in result.stdout, f"missing: {fragment}"
+
+
+@pytest.mark.parametrize("existing_league", [False, True])
+def test_original_empty_revision_recovers(existing_league: bool) -> None:
+    with _engine().connect() as connection:
+        command.stamp(_alembic_config(connection), "1793f2b271e7")
+        if existing_league:
+            Base.metadata.tables["leagues"].create(connection)
+            connection.execute(text(
+                "INSERT INTO leagues (api_league_id, name, league_type, country)"
+                " VALUES (39, 'Premier League', 'League', 'England')"
+            ))
+            connection.commit()
+        _upgrade(connection)
+        _assert_head_schema(connection)
+        if existing_league:
+            assert connection.scalar(text("SELECT api_league_id FROM leagues")) == 39
+
+
+@pytest.mark.parametrize(("drift", "message"), [
+    ("fixed", "expected current timestamp default"),
+    ("short", "undersized string for matches.status"),
+    ("nullable", "wrong nullability for matches.created_at"),
+    ("default", "missing server default for matches.created_at"),
+    ("unique", "ix_matches_status must be non-unique"),
+    ("text", "wrong type for matches.kickoff"),
+    ("fk", "expected matches.league_id to reference leagues.id"),
+    ("bigint", "expected generated primary key for leagues.id"),
+    ("without_rowid", "expected generated primary key for leagues.id"),
+    ("pk", "expected primary key on leagues.id"),
+    ("partial", "no unique enforcement on leagues.api_league_id"),
+])
+def test_incompatible_adoption_refuses_head(drift: str, message: str) -> None:
+    with _engine().connect() as connection:
+        for table in Base.metadata.sorted_tables:
+            if drift == "text":
+                columns = ", ".join(f"{c.name} TEXT" for c in table.columns)
+                connection.execute(text(f"CREATE TABLE {table.name} ({columns})"))
+                continue
+            ddl = str(CreateTable(table).compile(connection))
+            if table.name == "matches":
+                if drift == "fixed":
+                    ddl = ddl.replace("DEFAULT CURRENT_TIMESTAMP", "DEFAULT '2000-01-01'")
+                elif drift == "short":
+                    ddl = ddl.replace("status VARCHAR(100)", "status VARCHAR(2)")
+                elif drift == "nullable":
+                    ddl = ddl.replace("DEFAULT CURRENT_TIMESTAMP NOT NULL", "DEFAULT CURRENT_TIMESTAMP")
+                elif drift == "default":
+                    ddl = ddl.replace("DEFAULT CURRENT_TIMESTAMP", "")
+                elif drift == "fk":
+                    ddl = ddl.replace("REFERENCES leagues (id)", "REFERENCES teams (id)")
+            elif table.name == "leagues" and drift == "bigint":
+                ddl = ddl.replace("id INTEGER NOT NULL", "id BIGINT NOT NULL", 1)
+            elif table.name == "leagues" and drift == "without_rowid":
+                ddl += " WITHOUT ROWID"
+            elif table.name == "leagues" and drift == "pk":
+                ddl = ddl.replace("PRIMARY KEY (id)", "UNIQUE (id)")
+            connection.execute(text(ddl))
+        if drift == "unique":
+            connection.execute(text("CREATE UNIQUE INDEX ix_matches_status ON matches(status)"))
+        elif drift == "partial":
+            connection.execute(text(
+                "CREATE UNIQUE INDEX ix_leagues_api_league_id ON leagues(api_league_id)"
+                " WHERE api_league_id > 0"
+            ))
+        connection.commit()
+        with pytest.raises(RuntimeError, match=message):
+            _upgrade(connection)
+        connection.rollback()
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) != HEAD_REVISION
+
+
+@pytest.mark.parametrize("constraint", [True, False])
+def test_existing_api_uniqueness_reused(constraint: bool) -> None:
+    with _engine().connect() as connection:
+        ddl = str(CreateTable(Base.metadata.tables["leagues"]).compile(connection))
+        if constraint:
+            ddl = ddl.replace("PRIMARY KEY (id)", "PRIMARY KEY (id), UNIQUE (api_league_id)")
+        connection.execute(text(ddl))
+        if not constraint:
+            connection.execute(text("CREATE UNIQUE INDEX custom ON leagues(api_league_id)"))
+        connection.commit()
+        _upgrade(connection)
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+        assert all(i["name"] != "ix_leagues_api_league_id"
+                   for i in inspect(connection).get_indexes("leagues"))
+
+
+@pytest.mark.parametrize("url", [
+    "postgresql+psycopg://tester@localhost/my_migration_check_backup",
+    "postgresql+psycopg://tester@localhost/other?dbname=migration_check",
+    "postgresql+psycopg://tester@localhost/migration_check?dbname=other",
+    "sqlite:///migration_check?driver=postgresql",
+    "postgresql+psycopg2://tester@localhost/migration_check",
+    "invalid",
+])
+def test_postgres_check_rejects_url_before_engine_creation(
+    monkeypatch: pytest.MonkeyPatch, url: str
+) -> None:
+    monkeypatch.setenv("MIGRATION_CHECK_DISPOSABLE", "1")
+    monkeypatch.setenv("DATABASE_URL", url)
+    monkeypatch.setattr("app.database.create_database_engine",
+                        lambda: pytest.fail("unexpected engine creation"))
+    assert postgres_migration_check.main() == 2
+
+
+def test_postgres_check_rejects_wrong_connected_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from unittest.mock import MagicMock
+
+    monkeypatch.setenv("MIGRATION_CHECK_DISPOSABLE", "1")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://tester@localhost/migration_check")
+    engine = MagicMock()
+    from app.config import resolve_database_url
+    engine.url = resolve_database_url(os.environ["DATABASE_URL"])
+    connection = engine.connect.return_value.__enter__.return_value
+    connection.scalar.return_value = "other"
+    monkeypatch.setattr("app.database.create_database_engine", lambda: engine)
+    monkeypatch.setattr(command, "upgrade", lambda *_: pytest.fail("unexpected upgrade"))
+    assert postgres_migration_check.main() == 2
+    assert str(connection.scalar.call_args.args[0]) == "SELECT current_database()"
+    connection.execute.assert_not_called()
+
+
+def test_postgres_check_refuses_stale_engine(monkeypatch: pytest.MonkeyPatch) -> None:
+    from unittest.mock import MagicMock
+    from app.config import resolve_database_url
+
+    monkeypatch.setenv("MIGRATION_CHECK_DISPOSABLE", "1")
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://tester@localhost/migration_check")
+    engine = MagicMock()
+    engine.url = resolve_database_url("postgresql+psycopg://tester@other/migration_check")
+    monkeypatch.setattr("app.database.create_database_engine", lambda: engine)
+    assert postgres_migration_check.main() == 2
+    engine.connect.assert_not_called()
+
+
+@pytest.mark.parametrize("object_name", ["child", "audit_trigger", "_alembic_tmp_matches"])
+def test_refuse_unsafe_rebuild(object_name: str) -> None:
+    with _engine().connect() as connection:
+        connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        connection.commit()
+        _upgrade(connection, "1793f2b271e7")
+        _insert_sample_rows(connection)
+        if object_name == "audit_trigger":
+            connection.exec_driver_sql(
+                "CREATE TRIGGER audit_trigger AFTER INSERT ON matches BEGIN SELECT 1; END"
+            )
+        else:
+            fk = " REFERENCES Matches(id) ON DELETE CASCADE" if object_name == "child" else ""
+            connection.exec_driver_sql(f"CREATE TABLE {object_name}(id INTEGER{fk})")
+            connection.exec_driver_sql(f"INSERT INTO {object_name} VALUES (1)")
+        connection.commit()
+        with pytest.raises(RuntimeError, match=object_name):
+            _upgrade(connection)
+        connection.rollback()
+        assert connection.scalar(text("PRAGMA foreign_keys")) == 1
+        assert connection.scalar(text("SELECT id FROM matches")) == 1
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "1793f2b271e7"
+        assert connection.scalar(text("SELECT name FROM sqlite_schema WHERE name=:name"),
+                                 {"name": object_name}) == object_name
+        if object_name != "audit_trigger":
+            assert connection.scalar(text(f"SELECT id FROM {object_name}")) == 1
+
+
+def test_failed_batch_rolls_back_and_retries() -> None:
+    from sqlalchemy import event, Connection
+
+    def fail_rename(conn: Connection, cursor: object, statement: str, *args: object) -> None:
+        if "RENAME TO matches" in statement:
+            raise RuntimeError("simulated rename failure")
+
+    with _engine().connect() as connection:
+        _upgrade(connection, "1793f2b271e7")
+        _insert_sample_rows(connection)
+        event.listen(connection, "before_cursor_execute", fail_rename)
+        with pytest.raises(RuntimeError, match="simulated rename failure"):
+            _upgrade(connection)
+        connection.rollback()
+        event.remove(connection, "before_cursor_execute", fail_rename)
+        assert "_alembic_tmp_matches" not in inspect(connection).get_table_names()
+        assert connection.scalar(text("SELECT id FROM matches")) == 1
+        connection.commit()
+        _upgrade(connection)
+        _assert_head_schema(connection)
+        assert connection.scalar(text("SELECT id FROM matches")) == 1
+
+
+@pytest.mark.parametrize("gap", ["", "\n", "\t"])
+def test_partial_unique_catalog_check(gap: str) -> None:
+    from migrations.uniqueness import has_full_unique
+
+    with _engine().connect() as connection:
+        connection.exec_driver_sql("CREATE TABLE x(a INTEGER)")
+        connection.exec_driver_sql(f"CREATE UNIQUE INDEX idx ON x(a){gap}WHERE a > 0;")
+        assert not has_full_unique(inspect(connection), "x", "a")
+
+
+def test_partial_filter_index_refused() -> None:
+    with _engine().connect() as connection:
+        _upgrade(connection, "7e4e95f8fce2")
+        connection.exec_driver_sql(
+            "CREATE INDEX ix_matches_status ON matches(status) WHERE status = 'FT'"
+        )
+        connection.commit()
+        with pytest.raises(RuntimeError, match="ix_matches_status must be unconditional"):
+            _upgrade(connection)
+
+
+def test_stamped_head_audit_detects_drift_without_repair() -> None:
+    from alembic.script import ScriptDirectory
+
+    with _engine().connect() as connection:
+        _upgrade(connection)
+        scripts = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini")))
+        revision = scripts.get_revision(HEAD_REVISION)
+        revision.module.validate_schema(connection)
+        connection.exec_driver_sql("DROP INDEX ix_matches_status")
+        connection.commit()
+        _upgrade(connection)
+        with pytest.raises(RuntimeError, match="ix_matches_status missing"):
+            revision.module.validate_schema(connection)
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == HEAD_REVISION
+
+
+def test_batch_cannot_promote_partial_filter_to_full_index() -> None:
+    from sqlalchemy.exc import SAWarning
+
+    with _engine().connect() as connection:
+        _upgrade(connection, "1793f2b271e7")
+        connection.exec_driver_sql(
+            "CREATE INDEX ix_matches_status ON matches(status)WHERE status = 'FT'"
+        )
+        connection.commit()
+        with pytest.warns(SAWarning, match="Failed to look up filter predicate"):
+            with pytest.raises(RuntimeError, match="ix_matches_status"):
+                _upgrade(connection)
+        connection.rollback()
+        assert connection.scalar(text(
+            "SELECT partial FROM pragma_index_list('matches') WHERE name='ix_matches_status'"
+        )) == 1
+
+
+@pytest.mark.parametrize("definition", [
+    "(lower(venue))",
+    "(venue) WHERE venue IS NOT NULL",
+    "(venue COLLATE NOCASE)",
+    "(venue DESC)",
+])
+@pytest.mark.filterwarnings("ignore:Skipped unsupported reflection of expression-based index")
+def test_rebuild_refuses_unsupported_index_without_changes(definition: str) -> None:
+    with _engine().connect() as connection:
+        _upgrade(connection, "1793f2b271e7")
+        _insert_sample_rows(connection)
+        connection.exec_driver_sql(f"CREATE UNIQUE INDEX custom ON matches{definition}")
+        connection.commit()
+        schema = "SELECT * FROM sqlite_schema ORDER BY name"
+        before = connection.exec_driver_sql(schema).all()
+        rows = connection.exec_driver_sql("SELECT * FROM matches").all()
+        connection.commit()
+
+        with pytest.raises(RuntimeError, match="Cannot preserve indexes.*custom"):
+            _upgrade(connection)
+        connection.rollback()
+        assert connection.exec_driver_sql(schema).all() == before
+        assert connection.exec_driver_sql("SELECT * FROM matches").all() == rows
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "1793f2b271e7"
