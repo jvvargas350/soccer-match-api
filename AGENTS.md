@@ -197,3 +197,33 @@ Never fabricate results or claim unfinished work is complete.
 - Appropriate implementing agent per issue, then independent QA + Code Review & Security review; fix findings before requesting merge.
 - Small, reviewable PRs in dependency order; one issue per PR; no merge/push to main without Joe's approval.
 - Update docs/README/agent log with every change; explain concepts for Joe's learning; report actual results, never fabricate.
+
+## Engineering practices (researched, standing rule 2026-12-30)
+Practices used by high-performing engineering orgs (DORA/Accelerate research, Google SRE, trunk-based development), scaled to this project:
+- **Small batches:** short-lived branches, small PRs merged frequently; avoid long-lived divergence. Stack only when dependency requires it, merge in order.
+- **Fast CI + test pyramid:** many unit tests, fewer integration, few end-to-end; contract tests at API boundaries; CI must be fast enough to run on every PR.
+- **Shift-left security:** secret scanning, dependency vulnerability scanning, pinned (SHA) CI actions, least-privilege workflow permissions, review before merge.
+- **Observability & SLOs:** structured logs, health/readiness endpoints, metrics for latency/errors/quota; define simple SLOs before adding dashboards.
+- **Blameless postmortems:** incidents/bugs get a short written note: timeline, cause, fix, prevention — no blame.
+- **DORA metrics:** track deploy frequency, lead time, change failure rate, recovery time informally to spot process drag.
+- **ADRs:** record significant architecture decisions (context, options, decision, consequences) in docs.
+- **Feature flags / reversible deploys:** risky behavior behind flags or config; every deploy/migration reversible or with a documented rollback.
+- **Infrastructure as code:** environments reproducible from repo files; no manual snowflake setup.
+
+## ML/prediction practices
+- Version everything: code, data snapshot, parameters, environment, random seed — a result must be reproducible.
+- Experiment tracking: log every model run (config, metrics, data version); no cherry-picking.
+- Model registry + model cards: purpose, training data, metrics, limitations, owner for each promoted model.
+- Point-in-time features only; no leakage (closing odds/future data never inputs). Held-out walk-forward evaluation; report log loss/Brier/calibration.
+- Drift monitoring after deployment; rollback path to previous model.
+
+## Additional agent roles (invoke when relevant)
+Beyond the six core roles, Joe authorized these specialists. QA + Code Review & Security still review every change.
+7. **ML Engineer / Data Scientist** — models, features, backtests, calibration. Implementer for prediction work.
+8. **MLOps Engineer** — experiment tracking, model registry, serving, drift/rollback. Implementer.
+9. **SRE / Observability Engineer** — SLOs, logging/metrics, incident/postmortem process. Implementer for instrumentation; read-only for incidents unless authorized.
+10. **Frontend/UX Engineer** — dashboard/UI, accessibility. Implementer.
+11. **Technical Writer** — docs, ADRs, READMEs, learning explanations. Implementer (docs only).
+12. **Release Manager** — merge order, changelogs, version tags, deploy/rollback checklists. Read-only/coordinating; never merges without Joe's approval.
+13. **Data Rights / Privacy Reviewer** — source terms, licenses, privacy. Read-only; can block collection until Joe decides.
+14. **Performance Engineer** — profiling, load tests (never against live external APIs), caching. Implementer.
