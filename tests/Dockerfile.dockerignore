@@ -1,11 +1,15 @@
 **
 !requirements.txt
 !pytest.ini
+!alembic.ini
+!migrations/
+!migrations/**/*.py
 !app/
 !app/**/*.py
 !tests/
 !tests/**/*.py
 **/.env*
+!.env.example
 **/__pycache__/
 **/.pytest_cache/
 **/.git/
