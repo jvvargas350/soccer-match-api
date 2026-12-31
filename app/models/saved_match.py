@@ -1,6 +1,11 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
+
+
+SavedMatchSortBy = Literal["kickoff", "created_at"]
+SortOrder = Literal["asc", "desc"]
 
 
 class SavedLeague(BaseModel):

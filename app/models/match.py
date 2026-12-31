@@ -1,5 +1,5 @@
 from datetime import datetime
-from pydantic import BaseModel, Field 
+from pydantic import BaseModel, Field, field_serializer
 
 class Match(BaseModel):
     fixture_id: int
@@ -39,3 +39,32 @@ class MatchDetail(Match):
     events: list[MatchEvent] = Field(default_factory=list)
     home_stats: TeamStats | None = None
     away_stats: TeamStats | None = None
+
+class MatchStatistics(BaseModel):
+    home: TeamStats | None
+    away: TeamStats | None
+
+
+class MatchSaveData(BaseModel):
+    id: int
+    api_fixture_id: int
+    league_id: int | None
+    home_team_id: int | None
+    away_team_id: int | None
+    kickoff: datetime = Field(json_schema_extra={"format": "date-time"})
+    status: str
+    home_score: int | None
+    away_score: int | None
+    venue: str | None
+    city: str | None
+    referee: str | None
+
+    @field_serializer("kickoff", when_used="json")
+    def serialize_kickoff(self, value: datetime) -> str:
+        # Preserve FastAPI's original UTC offset (+00:00) instead of Z.
+        return value.isoformat()
+
+
+class SaveMatchResponse(BaseModel):
+    message: str
+    match: MatchSaveData
