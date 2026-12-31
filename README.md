@@ -20,6 +20,64 @@ A REST API built with FastAPI that retrieves and processes real-world soccer mat
 - Uvicorn
 - API-Football
 
+## Access controls
+
+Keep the API private until a public release review. `GET` and `HEAD` on
+`/` and `/health` are always public. In development, Swagger UI (`/docs`),
+its OAuth redirect, ReDoc (`/redoc`) and `/openapi.json` are public even
+with a configured key. Send the shared client key
+in the `X-API-Key` header over HTTPS for all of the following:
+
+- Provider reads under `/matches`, `/teams`, `/leagues` and `/players`.
+- Database writes via `POST /matches/{fixture_id}/save`,
+  `POST /teams/{team_id}/save` and `POST /leagues/{league_id}/save`.
+- Database reads via `GET /saved/matches` and `GET /saved/matches/{fixture_id}`.
+
+Set environment variables before starting the process. For a private shell
+session, generate a fresh key without printing it:
+
+```bash
+export APP_ENV=production
+export APP_API_KEY="$(python3.13 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+```
+
+- `APP_ENV` defaults to `development`. Only `development` (case-insensitive,
+  ignoring surrounding whitespace) enables development mode. All other
+  explicit values, including blank values and typos, use production rules.
+- The server trims surrounding whitespace from `APP_API_KEY` at startup.
+  Send the trimmed value. With an absent, empty or whitespace-only key,
+  development logs a warning and permits anonymous access. Bind only to
+  loopback. A configured key is enforced in every environment.
+- Set `APP_ENV=production` explicitly on every production worker. Missing,
+  empty or shorter-than-16-character keys (excluding surrounding whitespace)
+  cause protected requests to return 503 before provider or database work.
+  Health remains available, so check a protected route for readiness too.
+  Production disables `/docs`, `/redoc` and `/openapi.json`.
+- Missing and incorrect client keys receive the same 401. Keep
+  `API_FOOTBALL_KEY` separate and server-side. Redact both key headers in
+  proxy and tracing logs. Never put keys in URLs or source control.
+- Store the generated value in a secret manager. To rotate, distribute the
+  replacement securely to trusted clients, update the server secret and
+  restart all workers in coordination with the client switch. Each worker
+  accepts one key. Replace compromised keys immediately.
+- IDs must be between 1 and 2,147,483,647 inclusive. Dates and seasons span 2000 through 2100.
+  Saved matches accept limits of 1–100, offsets of 0–100,000 and status
+  filters of 1–100 characters. The offset cap bounds deep scans.
+
+A shared key gives every holder read and write access. Before public release,
+review per-client permissions, OAuth for delegated access and rate limits
+to protect the provider quota.
+
+### Infrastructure review
+
+- The Windows CI job limits permissions to `contents: read` and disables
+  persisted checkout credentials. Apply both settings to the Linux job,
+  which inherits repository defaults. Pin actions to reviewed commit SHAs.
+- PostgreSQL URL validation allows weaker TLS modes. For remote connections
+  explicitly set `sslmode=verify-full` with a trusted CA and matching hostname.
+  Use a least-privilege runtime role and separate migration credentials.
+
+
 ## API Endpoints
 
 ### Get Today's Matches
@@ -91,7 +149,7 @@ can still supply credentials, TLS and authentication settings, or session
 defaults when no explicit equivalent is supplied. Use a controlled application
 environment and set the required TLS options explicitly.
 
-With configuration in place, start the app and open
+For local development, start the app and open
 `http://127.0.0.1:8000/docs`.
 
 ```bash

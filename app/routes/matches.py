@@ -21,7 +21,7 @@ router = APIRouter(
 )
 
 @router.get("/today", response_model=list[Match])
-async def today_matches(league_id: int | None = Query(default=None, gt=0),
+async def today_matches(league_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
     season: int | None = Query(default=None, ge=2000, le=2100)
     ):
     today = date.today().isoformat()
@@ -30,8 +30,8 @@ async def today_matches(league_id: int | None = Query(default=None, gt=0),
         season)
 
 @router.get("/date/{match_date}", response_model=list[Match])
-async def matches_by_date(match_date: date,
-    league_id: int | None = Query(default=None, gt=0),
+async def matches_by_date(match_date: date = Path(ge=date(2000, 1, 1), le=date(2100, 12, 31)),
+    league_id: int | None = Query(default=None, gt=0, le=2_147_483_647),
     season: int | None = Query(default=None, ge=2000, le=2100)
     ):
     return await get_matches_by_date(match_date.isoformat(),
@@ -40,19 +40,19 @@ async def matches_by_date(match_date: date,
 
 @router.get("/{fixture_id}/statistics")
 async def match_statistics(
-    fixture_id: int = Path(gt=0)
+    fixture_id: int = Path(gt=0, le=2_147_483_647)
     ):
     return await get_match_statistics(fixture_id)
 
 @router.get("/{fixture_id}", response_model=MatchDetail)
 async def match_by_id(
-    fixture_id: int = Path(gt=0)
+    fixture_id: int = Path(gt=0, le=2_147_483_647)
     ):
     return await get_match_by_id(fixture_id)
 
 @router.post("/{fixture_id}/save")
 async def save_match(
-    fixture_id: int = Path(gt=0),
+    fixture_id: int = Path(gt=0, le=2_147_483_647),
     db: Session = Depends(get_db)
 ):
     match = await save_match_to_database(

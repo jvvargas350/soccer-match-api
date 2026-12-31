@@ -34,6 +34,8 @@ def pytest_configure(config: pytest.Config) -> None:
     patch = pytest.MonkeyPatch()
     config.add_cleanup(patch.undo)
     patch.setenv("PYTHON_DOTENV_DISABLED", "1")
+    patch.setenv("APP_ENV", "development")
+    patch.delenv("APP_API_KEY", raising=False)
     patch.setenv("DATABASE_URL", "sqlite:///:memory:")
     patch.setenv("API_FOOTBALL_KEY", "")
     patch.setenv("API_FOOTBALL_BASE_URL", "https://example.invalid")

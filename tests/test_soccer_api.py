@@ -397,15 +397,9 @@ def test_make_api_request_api_error(monkeypatch):
         )
 
     assert exc.value.status_code == 502
-    assert exc.value.detail == {
-        "message": (
-            "Soccer data provider returned an API error"
-        ),
-        "errors": {
-            "plan": "Access denied"
-        }
-    }
-    
+    assert exc.value.detail == "Soccer data provider returned an API error"
+
+
 def test_transform_team_with_missing_optional_fields():
     raw_team = {
         "id": 100,
