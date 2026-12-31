@@ -15,7 +15,7 @@ config = context.config
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # add your model's MetaData object here
 # for 'autogenerate' support
@@ -59,6 +59,21 @@ def run_migrations_online() -> None:
     and associate a connection with the context.
 
     """
+    # Tests may inject an existing connection (for example to an isolated
+    # in-memory SQLite database) via config.attributes["connection"].
+    # Contract: pass a clean, dedicated connection -- the migration
+    # transaction commits on it, and the caller owns closing it. This
+    # bypasses create_database_engine safeguards, so embedding code is
+    # responsible for the connection target.
+    injected = config.attributes.get("connection", None)
+    if injected is not None:
+        context.configure(
+            connection=injected, target_metadata=target_metadata
+        )
+        with context.begin_transaction():
+            context.run_migrations()
+        return
+
     connectable = create_database_engine(poolclass=pool.NullPool)
 
     with connectable.connect() as connection:
