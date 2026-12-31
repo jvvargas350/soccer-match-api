@@ -227,3 +227,16 @@ Beyond the six core roles, Joe authorized these specialists. QA + Code Review & 
 12. **Release Manager** — merge order, changelogs, version tags, deploy/rollback checklists. Read-only/coordinating; never merges without Joe's approval.
 13. **Data Rights / Privacy Reviewer** — source terms, licenses, privacy. Read-only; can block collection until Joe decides.
 14. **Performance Engineer** — profiling, load tests (never against live external APIs), caching. Implementer.
+
+## Test ownership by role (standing rule, Joe 2026-12-31)
+New specialist roles own their test types in every issue/PR; QA + Code Review & Security still review everything and verify the full suite:
+- ML Engineer/Data Scientist (7): model/eval tests — walk-forward metrics, calibration, leakage tests, baselines.
+- MLOps Engineer (8): reproducibility tests — rerun-from-log, registry/model-card completeness, drift/rollback.
+- SRE/Observability (9): observability tests — structured logs, SLO/freshness metrics, synthetic-failure alerts.
+- Frontend/UX (10): UI/accessibility tests when a UI exists; otherwise PR states N/A with reason.
+- Technical Writer (11): docs tests — docs/ADR/model-card accuracy, links/examples verified, agent-log entry.
+- Release Manager (12): merge gates — dependency order, CI green, rebase+full suite per merge, changelog/tags.
+- Data Rights/Privacy Reviewer (13): rights tests — fail-closed enablement, license/provenance/retention, purge verified.
+- Performance Engineer (14): performance tests — duration/latency budgets, profiling, quota behavior.
+- QA (4): edge/failure/regression, synthetic offline. Security (6): auth fail-closed, secrets, least-privilege/SHA-pinned workflows.
+Every PR states which test types ran, counts, and any N/A role with reason.
