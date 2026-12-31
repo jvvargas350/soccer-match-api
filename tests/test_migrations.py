@@ -26,7 +26,7 @@ from app.database import Base
 import app.db_models  # noqa: F401  (register models on Base.metadata)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HEAD_REVISION = "f3b2945a5feb"
+HEAD_REVISION = "c83e7ad219bf"
 
 EXPECTED_INDEXES = {
     "ix_leagues_api_league_id",
@@ -85,7 +85,7 @@ def _insert_sample_rows(connection) -> None:
 
 def _assert_head_schema(connection) -> None:
     inspector = inspect(connection)
-    assert {"leagues", "teams", "matches"} <= set(inspector.get_table_names())
+    assert {"leagues", "teams", "matches", "predictions", "prediction_settlements"} <= set(inspector.get_table_names())
 
     match_columns = {
         column["name"] for column in inspector.get_columns("matches")
@@ -249,6 +249,8 @@ def test_postgresql_offline_sql_creates_full_schema() -> None:
         "CREATE INDEX ix_matches_kickoff",
         "CREATE INDEX ix_matches_created_at",
         "FOREIGN KEY(league_id) REFERENCES leagues",
+        "CREATE TABLE predictions", "CREATE TABLE prediction_settlements",
+        "CREATE TRIGGER immutable_predictions", "CREATE TRIGGER immutable_prediction_settlements",
         HEAD_REVISION,
     ):
         assert fragment in sql, f"missing in offline SQL: {fragment}"
@@ -513,7 +515,7 @@ def test_stamped_head_audit_detects_drift_without_repair() -> None:
     with _engine().connect() as connection:
         _upgrade(connection)
         scripts = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini")))
-        revision = scripts.get_revision(HEAD_REVISION)
+        revision = scripts.get_revision("f3b2945a5feb")
         revision.module.validate_schema(connection)
         connection.exec_driver_sql("DROP INDEX ix_matches_status")
         connection.commit()

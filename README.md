@@ -32,6 +32,8 @@ in the `X-API-Key` header over HTTPS for all of the following:
 - Database writes via `POST /matches/{fixture_id}/save`,
   `POST /teams/{team_id}/save` and `POST /leagues/{league_id}/save`.
 - Database reads via `GET /saved/matches` and `GET /saved/matches/{fixture_id}`.
+- Immutable predictions via `POST/GET /predictions` and
+  `POST /predictions/{id}/settlement` (see `docs/predictions.md`).
 
 Set environment variables before starting the process. For a private shell
 session, generate a fresh key without printing it:
@@ -168,7 +170,7 @@ Schema changes are managed with Alembic. With `DATABASE_URL` configured
 
 The migration chain is `1793f2b271e7` (initial leagues/teams/matches
 schema) → `7e4e95f8fce2` (`matches.created_at`) → `f3b2945a5feb`
-(match filtering indexes). Upgrades are guarded: re-running
+(match filtering indexes) → `c83e7ad219bf` (immutable predictions). Upgrades are guarded: re-running
 `upgrade head` is a no-op, and objects that already exist are not
 recreated.
 
@@ -195,7 +197,7 @@ If the schema only matches an earlier revision (for example it has no
 ### Audit databases already at head
 
 Alembic skips repaired revisions already recorded in the version table.
-If the database reports `f3b2945a5feb`, running `alembic upgrade head`
+If the database reports `c83e7ad219bf`, running `alembic upgrade head`
 will **not** repeat validation. From the repository root, point
 `DATABASE_URL` at an isolated restored copy and run this read-only audit
 with the project environment active.
@@ -323,6 +325,7 @@ sets its own isolated configuration independently of these app settings.
 - `AGENTS.md`: agent roles and engineering practices (SOLID, DORA/SRE, ML).
 - `docs/operations.md`: proposed SLOs, release/rollback checklist, DORA
   baseline, postmortem template.
+- `docs/predictions.md`: immutable predictions design, hashing, grading.
 - `docs/data-rights-and-ml.md`: data-source rights gate, ML reproducibility
   and leakage controls, model card template.
 - `docs/adr/`: architecture decision records.
