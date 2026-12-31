@@ -26,7 +26,7 @@ from sqlalchemy import Connection, inspect, text  # noqa: E402
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-HEAD_REVISION = "f3b2945a5feb"
+HEAD_REVISION = "c83e7ad219bf"
 
 
 def check_adoption(connection: Connection, config: Config) -> None:
@@ -121,7 +121,7 @@ def main() -> int:
 
         inspector = inspect(connection)
         tables = set(inspector.get_table_names())
-        assert {"leagues", "teams", "matches"} <= tables, tables
+        assert {"leagues", "teams", "matches", "predictions", "prediction_settlements"} <= tables, tables
         match_columns = {
             column["name"] for column in inspector.get_columns("matches")
         }

@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app.routes import leagues, matches, players, saved, teams
+from app.routes import leagues, matches, players, predictions, saved, teams
 from app.security import require_api_key
 
 
@@ -46,7 +46,7 @@ def create_app() -> FastAPI:
             headers=SECURITY_HEADERS,
         )
 
-    for module in (matches, teams, leagues, players, saved):
+    for module in (matches, teams, leagues, players, saved, predictions):
         app.include_router(module.router, dependencies=[Depends(require_api_key)])
 
     @app.head("/")
