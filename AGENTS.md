@@ -185,3 +185,15 @@ Every completed task must include:
 10. Whether the task is ready for human review.
 
 Never fabricate results or claim unfinished work is complete.
+## SOLID and agent best practices (standing rule, 2026-12-30)
+
+- **Single Responsibility:** one reason to change per module/class; split god modules, keep files focused (flag >~400 lines for review).
+- **Open/Closed:** extend via new adapters/strategies/config, not by editing stable cores; shared constants/types over duplication.
+- **Liskov Substitution:** implementations honor interface contracts; no surprising exceptions or weakened guarantees.
+- **Interface Segregation:** small, typed interfaces and response contracts; callers depend only on what they use.
+- **Dependency Inversion:** inject dependencies (clients, repositories, clocks); no direct infrastructure bypass, no HTTP/framework types leaking into service/domain layers.
+- Typed contracts at boundaries; validate inputs; fail closed on security.
+- Tests first where practical; every fix gets a regression test; run full suite before PR.
+- Appropriate implementing agent per issue, then independent QA + Code Review & Security review; fix findings before requesting merge.
+- Small, reviewable PRs in dependency order; one issue per PR; no merge/push to main without Joe's approval.
+- Update docs/README/agent log with every change; explain concepts for Joe's learning; report actual results, never fabricate.
