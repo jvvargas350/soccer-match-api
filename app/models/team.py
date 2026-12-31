@@ -16,3 +16,18 @@ class SquadPlayer(BaseModel):
     number: int | None = None
     position: str | None = None
     photo: str | None = None
+
+class TeamSaveData(BaseModel):
+    id: int
+    api_team_id: int
+    name: str
+    code: str | None
+    country: str
+    founded: int | None
+    national: bool
+    logo: str | None
+
+
+class SaveTeamResponse(BaseModel):
+    message: str
+    team: TeamSaveData

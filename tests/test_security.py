@@ -138,9 +138,12 @@ def test_authorized_save(client: TestClient) -> None:
     ) as lookup:
         db = session.return_value
         db.query.return_value.filter.return_value.first.return_value = None
+        # Simulate the database-generated primary key on the refreshed team.
+        db.refresh.side_effect = lambda record: setattr(record, "id", 17)
         response = client.post("/teams/1/save", headers={"X-API-Key": KEY})
         assert response.status_code == 200
         assert response.json()["team"]["api_team_id"] == 1
+        assert response.json()["team"]["id"] == 17
         lookup.assert_awaited_once_with(1)
         db.add.assert_called_once()
         db.commit.assert_called_once()

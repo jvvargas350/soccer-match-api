@@ -2,6 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.db_models.match import MatchDB
+from app.models.saved_match import SavedMatchSortBy, SortOrder
 
 
 def get_saved_matches(
@@ -11,8 +12,8 @@ def get_saved_matches(
     status: str | None = None,
     limit: int = 20,
     offset: int = 0,
-    sort_by: str = "kickoff",
-    sort_order: str = "desc",
+    sort_by: SavedMatchSortBy = "kickoff",
+    sort_order: SortOrder = "desc",
 ):
     statement = select(MatchDB)
 

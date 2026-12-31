@@ -261,14 +261,7 @@ async def get_match_by_id(fixture_id: int):
     )
 
     return {
-        "fixture_id": match["fixture"]["id"],
-        "league": match["league"]["name"],
-        "home_team": match["teams"]["home"]["name"],
-        "away_team": match["teams"]["away"]["name"],
-        "kickoff": match["fixture"]["date"],
-        "status": match["fixture"]["status"]["long"],
-        "home_score": match["goals"]["home"],
-        "away_score": match["goals"]["away"],
+        **transform_match(match),
         "venue": venue.get("name") if venue else None,
         "city": venue.get("city") if venue else None,
         "referee": match["fixture"].get("referee"),
