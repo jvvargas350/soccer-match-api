@@ -213,12 +213,21 @@ For Cloud app runs, set `DATABASE_URL=sqlite:///:memory:` and
 and verify the interpreter and test command in a fresh session. The test suite
 sets its own isolated configuration independently of these app settings.
 
+## Project docs
+
+- `AGENTS.md`: agent roles and engineering practices (SOLID, DORA/SRE, ML).
+- `docs/operations.md`: proposed SLOs, release/rollback checklist, DORA
+  baseline, postmortem template.
+- `docs/data-rights-and-ml.md`: data-source rights gate, ML reproducibility
+  and leakage controls, model card template.
+- `docs/adr/`: architecture decision records.
+
 ## Planned Improvements
 
-- Team and league endpoints
-- PostgreSQL database
-- SQLAlchemy ORM
-- Automated testing with pytest
-- Docker containerization
-- Redis caching
-- AWS deployment
+Tracked as GitHub issues; highlights:
+
+- Response caching and provider quota management (#8)
+- Readiness endpoint, structured logging, operational monitoring (#10)
+- External API client refactor (#5) and atomic persistence (#18)
+- Load testing and PostgreSQL benchmarks (#11)
+- Historical data pipeline and AI analysis pilot (#12)
