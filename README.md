@@ -10,6 +10,14 @@ A REST API built with FastAPI that retrieves and processes real-world soccer mat
 - Validate responses using Pydantic models
 - Make asynchronous HTTP requests using HTTPX
 - Securely manage the API key using environment variables
+- Store immutable, content-hashed match predictions with separate settlement
+  grading (log loss and Brier score); see
+  [docs/predictions.md](docs/predictions.md) and
+  [ADR 0003](docs/adr/0003-immutable-predictions.md)
+- Protect data endpoints with a shared `X-API-Key` (see
+  [Access controls](#access-controls)): production fails closed when the key
+  is missing or too short, while development without a configured key
+  permits anonymous access; bind only to loopback in that case
 
 ## Tech Stack
 
@@ -322,10 +330,15 @@ sets its own isolated configuration independently of these app settings.
 
 ## Project docs
 
-- `AGENTS.md`: agent roles and engineering practices (SOLID, DORA/SRE, ML).
+- `AGENTS.md`: 19-role agent roster (specialist implementers plus QA,
+  Security, and other reviewers, each with test ownership) and engineering
+  practices (SOLID, DORA/SRE, ML).
+- `docs/agent-log.md`: prompt/agent log recording the role, outcome, and
+  tests for each agent task.
 - `docs/operations.md`: proposed SLOs, release/rollback checklist, DORA
   baseline, postmortem template.
-- `docs/predictions.md`: immutable predictions design, hashing, grading.
+- `docs/predictions.md`: immutable predictions design, hashing, grading
+  (decision record: [ADR 0003](docs/adr/0003-immutable-predictions.md)).
 - `docs/data-rights-and-ml.md`: data-source rights gate, ML reproducibility
   and leakage controls, model card template.
 - `docs/adr/`: architecture decision records.
