@@ -264,3 +264,13 @@ Role 19 reviews every material change against this checklist; the PR states N/A 
 - Cost and efficiency are design inputs: scale-to-zero, free-tier/quota budgets, storage/runtime growth; no always-on home-PC dependency.
 - Failure modes and SPOFs are listed with degradation/recovery paths; material trade-offs get an ADR.
 - Right-size for project scale: simplest design meeting the NFRs; no over-engineering (microservices/streaming/distributed systems) without measured need in an ADR.
+
+## Prompt-engineering practices (standing rule, Joe 2027-01-01)
+Adapted from Joe's consolidated prompt-engineering guide (Karpathy, Ng, Mollick, Willison, Husain, OpenAI, Anthropic et al.). Proportional: simple tasks stay simple.
+1. **Pre-mortem (PR template):** every PR answers "imagine this silently produced wrong numbers / failed in 6 months — most plausible causes, warning signs, preventive measures." Reviewers check the named risks are tested or accepted.
+2. **Acceptance criteria (issues):** every issue defines observable/measurable success criteria before code; PR verifies each criterion explicitly, not just "tests pass."
+3. **Error analysis log (`docs/error-log.md`):** every escaped defect or review-caught failure class gets an entry: what happened, class, root cause, guard added (test/check/rule), date. Fix the class, not the instance. QA (4) owns; implementers add entries in the PR that fixes it.
+4. **Agent/prompt evaluation:** periodically (monthly or after roster/prompt changes) score whether agent reviews catch seeded/known faults (e.g. re-run Validator/QA/Security on a past faulty diff, blind). Record catch rate in `docs/error-log.md`; a role that stops catching faults gets its brief rewritten. QA (4) owns, Joe sees results.
+5. **Assumption audit (ADRs/design docs):** material decisions list assumptions, evidence for each, and what breaks / what would change the decision if an assumption is wrong.
+6. **Context compression checkpoint:** long sessions/tasks end (and hand off) with: background, objectives, requirements, decisions, completed work, unresolved issues, next steps. Same format in agent-log entries and session handoffs so work resumes without re-deriving context.
+7. **Universal task template (issues):** Role / Objective / Context / Requirements / Constraints / Resources / Success criteria / Output / Verification — see `.github/ISSUE_TEMPLATE/task.md`. Mandatory requirements outrank preferences; optional improvements listed separately (scope control).

@@ -29,3 +29,12 @@
   counted in `AGENTS.md`); no code changed, so no test suite run for this PR
   beyond CI.
 - No merge without Joe's approval.
+
+## 2027-01-01 — Prompt-engineering practices (Joe approved)
+- Roles: Technical Writer (11) implementer; QA (4) + Security (6) review.
+- Added 7 practices to AGENTS.md: pre-mortem PR section, acceptance criteria,
+  error analysis log (`docs/error-log.md`, seeded with real past failures),
+  agent/prompt evaluation, assumption audit in ADRs, context compression
+  checkpoint format, universal task issue template.
+- Docs/templates only; no code or tests changed (0 tests run, docs-only).
+- Verdicts: QA (4) PASS, Security (6) APPROVE (1 low finding fixed: this entry's verdicts/test status). PR opened for Joe's approval; not merged.

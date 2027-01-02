@@ -19,3 +19,12 @@ Owner role: <!-- implementing agent role from AGENTS.md -->
 - [ ] New data source or field: data-rights gate in
       `docs/data-rights-and-ml.md` signed off
 - [ ] No secrets committed; no merge without Joe's approval
+
+## Pre-mortem
+<!-- Imagine this silently produced wrong numbers / failed in 6 months.
+     Most plausible causes, warning signs, preventive measures.
+     Reviewers: are the named risks tested or explicitly accepted? -->
+
+## Acceptance criteria check
+<!-- Verify each issue criterion explicitly, with evidence. -->
+- [ ]
